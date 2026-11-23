@@ -1,15 +1,7 @@
-from __future__ import annotations
-
 import heapq
 import time
+from typing import Self
 from collections.abc import Sequence as AbcSequence
-
-# ==============================================================================
-# 压缩 radix 树：key 是链式块哈希，value 是逻辑页号。
-#
-# RadixPrefixIndex 用来 match / insert / 按叶子 LRU evict。
-# 节点带 ref_count；只有 ref=0 的叶子才能被摘掉。
-# ==============================================================================
 
 
 def _prefix_len(a: AbcSequence[int], b: AbcSequence[int]) -> int:
@@ -26,7 +18,7 @@ class RadixNode:
     def __init__(
         self,
         *,
-        parent: RadixNode | None = None,
+        parent: Self | None = None,
         key: tuple[int, ...] = (),
         value: tuple[int, ...] = (),
         ref_count: int = 0,
@@ -38,7 +30,7 @@ class RadixNode:
         self.ref_count = ref_count
         self.access_time = time.monotonic()
 
-    def __lt__(self, other: RadixNode) -> bool:
+    def __lt__(self, other: Self) -> bool:
         return self.access_time < other.access_time
 
 
@@ -46,9 +38,6 @@ class RadixTree:
     def __init__(self) -> None:
         self.root = RadixNode(ref_count=1)
         self._block_to_node: dict[int, RadixNode] = {}
-
-    def contains_block(self, block_id: int) -> bool:
-        return block_id in self._block_to_node
 
     def match_prefix(self, key: list[int]) -> tuple[list[int], RadixNode]:
         if not key:
@@ -71,7 +60,6 @@ class RadixTree:
         return values, node
 
     def insert(self, key: list[int], value: list[int]) -> tuple[int, RadixNode]:
-        """插入 key→页号。返回（已有公共前缀长度, 叶子）。"""
         if not key:
             return 0, self.root
         node = self.root
@@ -105,7 +93,6 @@ class RadixTree:
             node = node.parent or self.root
 
     def detach_leaf_for_block(self, block_id: int) -> list[int]:
-        """页被池子丢掉时，若所属节点无人引用，整段从树上摘掉。"""
         node = self._block_to_node.get(block_id)
         if node is None or node is self.root or node.ref_count > 0:
             return []
@@ -114,7 +101,6 @@ class RadixTree:
         return freed
 
     def evict(self, num_slots: int) -> list[int]:
-        """按 access_time 丢掉无人引用的叶子，直到凑够页数。"""
         leaves = self._leaves()
         heapq.heapify(leaves)
         freed: list[int] = []
@@ -158,9 +144,7 @@ class RadixTree:
         self._unindex(node)
         node.parent.children.pop(node.key[0], None)
 
-    def _add(
-        self, parent: RadixNode, key: tuple[int, ...], value: tuple[int, ...]
-    ) -> RadixNode:
+    def _add(self, parent: RadixNode, key: tuple[int, ...], value: tuple[int, ...]) -> RadixNode:
         node = RadixNode(parent=parent, key=key, value=value)
         parent.children[key[0]] = node
         self._index(node)

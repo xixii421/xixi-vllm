@@ -1,16 +1,11 @@
-from __future__ import annotations
-
 import struct
 
 import numpy as np
 
 try:
     import xxhash
-except ImportError:  # pragma: no cover
-    xxhash = None  # type: ignore
-
-# 整块 token 的链式哈希：h_i = H(本块 token | h_{i-1})，h_{-1} = -1。
-# HashPrefixIndex / RadixPrefixIndex 用它当块的身份。
+except ImportError:
+    xxhash = None
 
 
 def compute_block_hash(token_ids: list[int] | np.ndarray, prefix: int = -1) -> int:
@@ -21,6 +16,7 @@ def compute_block_hash(token_ids: list[int] | np.ndarray, prefix: int = -1) -> i
         arr = np.asarray(token_ids, dtype=np.int32)
         h.update(arr.tobytes())
         return int(h.intdigest())
+
     import hashlib
 
     h = hashlib.blake2b(digest_size=8)

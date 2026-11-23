@@ -1,4 +1,4 @@
-# v4 engine, shared utilities, documentation and assets only.
+# V5 engine, tests, tutorials and reproducible project metadata.
 /*
 !.gitignore
 !README.md
@@ -9,9 +9,18 @@
 !/src/
 !/run.py
 !/run_torchrun.py
-!/config.yaml
-!/test/
 !/bench/
+!/tests/
+!/docs/
+!/smoke.py
+!/requirements.txt
+!/LICENSE
+
+# Local V4 snapshots, including uncommitted work before migration.
+/.migration-backups/
+
+# Personal resume drafts, supporting records, and scripts (local only)
+/resume/
 
 # --- never commit envs / caches / artifacts (any depth) ---
 # cover both real directories and symlinks

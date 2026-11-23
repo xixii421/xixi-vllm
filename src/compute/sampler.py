@@ -1,29 +1,17 @@
-from __future__ import annotations
 import torch
 from torch import nn
 
 
-def _gumbel_sample(logits: torch.Tensor, temperatures: torch.Tensor) -> torch.Tensor:
-    """温度采样：Gumbel-max，全程 GPU，无 host 分支。
-
-    注意：本函数不能加 @torch.compile。连续批处理中 decode 的 batch size
-    随请求陆续完成而动态递减，torch.compile 默认按形状特化，每个新 batch
-    都会触发一次重编译，编译开销(秒级)被计入稳态吞吐，反而比 eager 慢一个
-    量级。采样器每步只跑几个轻量 kernel，融合收益远小于重编译代价。
-    """
+def _gumbel_sample(
+    logits: torch.Tensor, temperatures: torch.Tensor, generator=None
+) -> torch.Tensor:
     scaled = logits.float() / temperatures.unsqueeze(1)
     probs = torch.softmax(scaled, dim=-1)
-    gumbel = torch.empty_like(probs).exponential_().clamp_min_(1e-10)
+    gumbel = torch.empty_like(probs).exponential_(generator=generator).clamp_min_(1e-10)
     return probs.div_(gumbel).argmax(dim=-1)
 
 
 class Sampler(nn.Module):
-    """批量 token 采样器。
-
-    采样策略开关（是否启用 top-k/top-p/min-p、greedy 行、top-k 上限）由调用方在
-    CPU 侧打包时判定并通过标量参数传入，保证 forward 全程无 GPU→CPU 同步。
-    """
-
     def forward(
         self,
         logits: torch.Tensor,
@@ -40,10 +28,6 @@ class Sampler(nn.Module):
         use_min_p: bool = False,
         max_top_k: int = 0,
     ) -> torch.Tensor:
-        """执行批量采样，返回 [batch_size] token ids。
-
-        top_ks/top_ps/min_ps 已在 CPU 侧归一化（禁用项填默认值），此处不再判空。
-        """
         if all_greedy:
             return logits.argmax(dim=-1)
 
@@ -54,27 +38,20 @@ class Sampler(nn.Module):
             else temperatures
         )
 
-        # 仅温度：编译 Gumbel-max；mixed greedy 用 clamp 后覆盖 argmax。
         if not use_top_k and not use_top_p and not use_min_p:
             if any_greedy:
-                sample = _gumbel_sample(logits, safe_temp)
+                sample = _gumbel_sample(logits, safe_temp, generator)
                 return torch.where(greedy_mask, logits.argmax(dim=-1), sample)
-            return _gumbel_sample(logits, safe_temp)
+            return _gumbel_sample(logits, safe_temp, generator)
 
         scaled = logits.float() / safe_temp.unsqueeze(1)
 
         if use_top_k:
             vals, idx = torch.topk(scaled, max_top_k, dim=-1)
             col = torch.arange(max_top_k, device=logits.device)
-            vals = vals.masked_fill(
-                col.unsqueeze(0) >= top_ks.unsqueeze(1), float("-inf")
-            )
+            vals = vals.masked_fill(col.unsqueeze(0) >= top_ks.unsqueeze(1), float("-inf"))
             sample = self._sample_ordered(
-                vals,
-                idx,
-                top_ps if use_top_p else None,
-                min_ps if use_min_p else None,
-                generator,
+                vals, idx, top_ps if use_top_p else None, min_ps if use_min_p else None, generator
             )
         elif use_top_p:
             vals, idx = torch.sort(scaled, descending=True, dim=-1)
@@ -99,7 +76,6 @@ class Sampler(nn.Module):
         min_ps: torch.Tensor | None,
         generator: torch.Generator | None,
     ) -> torch.Tensor:
-        """在降序排列后的候选空间内应用 top-p / min-p，并采样返回原始 token id。"""
         probs = torch.softmax(vals, dim=-1)
 
         if top_ps is not None or min_ps is not None:

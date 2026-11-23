@@ -1,15 +1,6 @@
-from __future__ import annotations
-
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from typing import Callable
-
-# ==============================================================================
-# 逻辑页池：free / used / cached。
-#
-# KVManager 通过本类给 Sequence.block_table 发页号。
-# 页号与 compute/kv_pool.py 里 GPU 张量的 block 下标一一对应，这里不碰 CUDA。
-# ==============================================================================
 
 
 @dataclass
@@ -42,10 +33,10 @@ class BlockManager:
         self.blocks = [Block() for _ in range(num_blocks)]
         self.free_ids: deque[int] = deque(range(num_blocks))
         self.used_ids: set[int] = set()
-        # 前缀命中后暂时留下的页；最旧的在队头，缺页时先赶走。
+
         self.cached_ids: OrderedDict[int, None] = OrderedDict()
         self.on_evict: Callable[[int], None] | None = None
-        # radix 用：从树上摘冷叶子，返回的页号已经不在索引里，不要再 on_evict。
+
         self.reclaim_fn: Callable[[int], list[int]] | None = None
 
     @property
@@ -72,13 +63,16 @@ class BlockManager:
     def _ensure_free_page(self) -> None:
         if self.free_ids:
             return
+
         if self.reclaim_fn is not None and self.cached_ids:
             for bid in self.reclaim_fn(1):
                 self._take_cached_to_free(bid, notify=False)
             if self.free_ids:
                 return
+
         if not self.cached_ids:
             raise RuntimeError("KV block pool exhausted")
+
         bid = next(iter(self.cached_ids))
         self._evict_cached(bid)
 
@@ -105,7 +99,6 @@ class BlockManager:
         self.blocks[bid].ref_count = 1
 
     def acquire_hit(self, bid: int) -> None:
-        """前缀命中：used 则 ref+1，cached 拉回 used，否则从 free 领走。"""
         if bid in self.used_ids:
             self.blocks[bid].ref_count += 1
         elif bid in self.cached_ids:
@@ -124,10 +117,6 @@ class BlockManager:
             self.cached_ids.pop(bid, None)
             self.free_ids.append(bid)
 
-    def touch_cached(self, bid: int) -> None:
-        if bid in self.cached_ids:
-            self.cached_ids.move_to_end(bid)
-
     def release_to_cached_or_free(self, bid: int, *, keep_cached: bool) -> None:
         block = self.blocks[bid]
         block.ref_count -= 1
@@ -141,11 +130,3 @@ class BlockManager:
             block.clear_meta()
             self.cached_ids.pop(bid, None)
             self.free_ids.append(bid)
-
-    def can_append(self, seq) -> bool:
-        need_new = len(seq) % self.block_size == 1
-        return (not need_new) or self.available_slots >= 1
-
-    def may_append(self, seq) -> None:
-        if len(seq) % self.block_size == 1:
-            seq.block_table.append(self.allocate_fresh())

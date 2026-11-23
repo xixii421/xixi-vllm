@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import NamedTuple, Optional
@@ -8,7 +6,8 @@ import torch
 import torch.nn as nn
 from flash_attn import flash_attn_varlen_func, flash_attn_with_kvcache
 
-from ..kv_ops import store_kvcache
+from ...data.kv_ops import store_kvcache
+
 
 class AttnInputs(NamedTuple):
     slot_mapping: torch.Tensor
@@ -19,14 +18,20 @@ class AttnInputs(NamedTuple):
     max_seqlen_k: int = 0
     block_tables: Optional[torch.Tensor] = None
     cache_seqlens: Optional[torch.Tensor] = None
+    state_slots: Optional[torch.Tensor] = None
 
 
 @dataclass
 class AttnMetadata:
     kv_cache: torch.Tensor
+    recurrent: object = None
 
 
 _ATTN_META: Optional[AttnMetadata] = None
+
+
+def current_metadata():
+    return _ATTN_META
 
 
 @contextmanager
@@ -72,15 +77,10 @@ def attention(
     )
     q = q.contiguous().view(-1, num_qo_heads, head_dim)
     if is_prefill:
-        if block_tables is not None:
-            k, v = k_cache, v_cache
-        else:
-            k = k.contiguous().view(-1, num_kv_heads, head_dim)
-            v = v.contiguous().view(-1, num_kv_heads, head_dim)
         o = flash_attn_varlen_func(
             q,
-            k,
-            v,
+            k_cache,
+            v_cache,
             cu_seqlens_q=cu_seqlens_q,
             cu_seqlens_k=cu_seqlens_k,
             max_seqlen_q=max_seqlen_q,
@@ -102,19 +102,27 @@ def attention(
 
 @attention.register_fake
 def _attention_fake(
-    q, k, v, slot_mapping, is_prefill, cu_seqlens_q, cu_seqlens_k, max_seqlen_q,
-    max_seqlen_k, block_tables, cache_seqlens, layer_id, num_qo_heads,
-    num_kv_heads, head_dim,
+    q,
+    k,
+    v,
+    slot_mapping,
+    is_prefill,
+    cu_seqlens_q,
+    cu_seqlens_k,
+    max_seqlen_q,
+    max_seqlen_k,
+    block_tables,
+    cache_seqlens,
+    layer_id,
+    num_qo_heads,
+    num_kv_heads,
+    head_dim,
 ):
-    return torch.empty(
-        (q.shape[0], num_qo_heads * head_dim), dtype=q.dtype, device=q.device
-    )
+    return torch.empty((q.shape[0], num_qo_heads * head_dim), dtype=q.dtype, device=q.device)
 
 
 class Attention(nn.Module):
-    def __init__(
-        self, num_heads: int, head_dim: int, num_kv_heads: int, layer_id: int = 0
-    ) -> None:
+    def __init__(self, num_heads: int, head_dim: int, num_kv_heads: int, layer_id: int = 0) -> None:
         super().__init__()
         self.num_heads = num_heads
         self.head_dim = head_dim

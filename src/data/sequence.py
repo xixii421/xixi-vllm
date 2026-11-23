@@ -1,20 +1,12 @@
-from __future__ import annotations
-
 from copy import copy
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from itertools import count
+from typing import Self
 
 from ..sampling_params import SamplingParams
 
 _SEQ_IDS = count(1)
-
-# ==============================================================================
-# 一条请求在 CPU 上的状态。
-#
-# Engine.add_request / Scheduler / KVManager 读写本对象。
-# 发给 Worker 前由 ScheduledBatch.to_wire() 收成 SeqSchedule。
-# ==============================================================================
 
 
 class SequenceStatus(Enum):
@@ -23,13 +15,7 @@ class SequenceStatus(Enum):
     FINISHED = auto()
 
 
-def slots_for_range(
-    block_table: list[int],
-    start: int,
-    end: int,
-    block_size: int,
-) -> list[int]:
-    """[start, end) 每个 token 对应的物理 slot。按块 stretch range，避免逐 token 做 // 和 %。"""
+def slots_for_range(block_table: list[int], start: int, end: int, block_size: int) -> list[int]:
     n = end - start
     if n == 0:
         return []
@@ -58,7 +44,6 @@ class Sequence:
     block_table: list[int] = field(default_factory=list)
     num_cached_tokens: int = 0
     num_scheduled_tokens: int = 0
-    # 本步 prefill 是否已经覆盖完整 prompt，需要采样。
     need_sample: bool = False
     is_prefill: bool = True
     num_prompt_tokens: int = 0
@@ -72,12 +57,8 @@ class Sequence:
 
     @classmethod
     def from_prompt(
-        cls,
-        token_ids: list[int],
-        *,
-        block_size: int,
-        sampling: SamplingParams | None = None,
-    ) -> Sequence:
+        cls, token_ids: list[int], *, block_size: int, sampling: SamplingParams | None = None
+    ) -> Self:
         sp = sampling or SamplingParams()
         ids = copy(token_ids)
         if not ids:

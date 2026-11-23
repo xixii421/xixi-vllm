@@ -1,5 +1,3 @@
-"""vllm-v4 public API: ``from src import Engine, EngineConfig, SamplingParams``."""
-
 from __future__ import annotations
 
 import importlib
@@ -20,7 +18,6 @@ _LAZY = {
 
 
 def __getattr__(name: str) -> Any:
-    """懒加载：避免 ``import src`` 时立即拉起 torch/tokenizer 等重依赖。"""
     try:
         module, attr = _LAZY[name]
     except KeyError:
