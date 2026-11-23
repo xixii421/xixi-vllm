@@ -4,7 +4,7 @@
 
 | 脚本 | 做什么 |
 | --- | --- |
-| `bench_v4.py` | v4：单卡 / TP / PP / DP |
+| `bench_v4.py` | xixi-vllm：单卡 / TP / PP / DP |
 | `bench_vllm.py` | 官方 vLLM（只测单卡和 TP） |
 | `run_matrix.py` | 按 suite 批量跑上面两个 |
 | `report.py` | 把 jsonl 打成 Markdown 表 |
@@ -12,6 +12,8 @@
 | `bench_bandwidth.py` | P2P / NCCL 带宽曲线 |
 
 共享逻辑：`common.py`（jsonl）、`measure.py`（计时）、`cases.py`（矩阵用例）。
+
+统一负载离线基准使用 `bench_offline.py` 与 `report_offline.py`，原始结果单独写入 `bench/out/offline.jsonl`。旧入口的 DP 与单副本负载不同，不应直接用来计算 DP 扩展效率。
 
 ## 单配置
 
@@ -39,9 +41,9 @@ python bench/report.py
 | --- | --- |
 | `smoke` | 0.6B 单卡 / TP / PP，eager 与 cg |
 | `full` | 单卡及双卡 TP / PP / DP，覆盖 eager、CG 与 compile 组合 |
-| `vs-vllm` | 8B 上 v4 对官方 |
+| `vs-vllm` | 8B 上 xixi-vllm 与官方 vLLM 对照 |
 
-`run_matrix` 默认用当前 `python` 跑 v4。官方对照要另给 `--py-vllm` 或环境变量 `BENCH_PY_VLLM`。
+`run_matrix` 默认用当前 `python` 跑 xixi-vllm。官方对照要另给 `--py-vllm` 或环境变量 `BENCH_PY_VLLM`。
 
 ## 硬件
 

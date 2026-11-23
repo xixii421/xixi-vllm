@@ -1,12 +1,12 @@
 <div align="center">
   <img src="assets/banner1.png" alt="xixi-vllm" width="960">
-  <h1>xixi-vllm · Only v4</h1>
+  <h1>xixi-vllm</h1>
   <p>从零实现的 Qwen3 Dense 推理引擎，支持连续批处理、分页 KV Cache 与 TP / PP / DP 并行。</p>
 </div>
 
 ## 项目介绍
 
-xixi-vllm 以 v4 为唯一实现，提供统一的单卡与多卡推理接口。引擎将请求处理、调度、缓存管理、模型计算和进程通信分层组织，支持命令行推理、Python 调用以及独立的基准测试。
+xixi-vllm 是一个独立开发的 Qwen3 Dense 推理引擎，提供统一的单卡与多卡推理接口。引擎将请求处理、调度、缓存管理、模型计算和进程通信分层组织，支持命令行推理、Python 调用以及独立的基准测试。
 
 - **请求调度**：Continuous Batching，支持 prefill / decode 混合调度与流式输出。
 - **缓存管理**：Paged KV Cache，提供 Hash / Radix 前缀缓存和 KV 块复用。

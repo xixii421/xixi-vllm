@@ -53,6 +53,9 @@ class Worker:
         self._mem_baseline = 0
 
     def init_environment(self, init_method: str | None = None) -> None:
+        # spawn 会创建新的 Python 进程，不继承 Engine 设置的 matmul 后端选项。
+        # 单卡、TP/PP worker 与 DP 副本必须使用相同的 BF16 累加精度。
+        torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
         # 单机 spawn 默认走 lo；跨机在 config.nccl_ifname 填 ib0/eth0。
         ifname = self.config.nccl_ifname or "lo"
         set_nccl_env(ifname, disable_ib=not bool(self.config.nccl_ifname))
@@ -114,9 +117,8 @@ class Worker:
         return dt if isinstance(dt, torch.dtype) else torch.float16
 
     def _load_model(self) -> torch.nn.Module:
-        with default_dtype_context(self.dtype):
-            with skip_param_init():
-                model = Qwen3ForCausalLM(self.config.hf_config)
+        with default_dtype_context(self.dtype), skip_param_init():
+            model = Qwen3ForCausalLM(self.config.hf_config)
         load_model(model, self.config.model)
         return model.to(dtype=self.dtype, device=self.device).eval()
 

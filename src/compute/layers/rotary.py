@@ -43,11 +43,12 @@ class RotaryEmbedding(nn.Module):
         保证cos_sin_cache始终fp32，这是flashInfer的要求
         """
 
-        # 父类照常执行转换操作
-        out = super()._apply(fn, recurse) 
-        # 如果缓存类型不是float32，则转换为float32
-        if self.cos_sin_cache.dtype != torch.float32:
-            self.cos_sin_cache = self.cos_sin_cache.to(torch.float32)
+        # 保留原始 fp32 数值；先转 bf16 再转回 fp32 无法恢复已经丢失的精度。
+        cache_fp32 = self.cos_sin_cache
+        out = super()._apply(fn, recurse)
+        self.cos_sin_cache = cache_fp32.to(
+            device=self.cos_sin_cache.device, dtype=torch.float32
+        )
         return out
 
     def forward(
